@@ -2,7 +2,7 @@
   "expo": {
     "name": "WorldHair",
     "slug": "worldhair",
-    "version": "1.0.2",
+    "version": "1.0.4",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "worldhair",
@@ -18,7 +18,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.progix.worldhair",
-      "buildNumber": "4",
+      "buildNumber": "6",
       "config": {
         "usesNonExemptEncryption": false
       },
@@ -42,7 +42,7 @@
         }
       },
       "package": "com.progix.worldhair",
-      "versionCode": 4
+      "versionCode": 6
     },
     "web": {
       "output": "static",

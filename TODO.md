@@ -625,6 +625,11 @@ and offers « Réessayer ».
       (Sentry or similar) on server, app and web. A strong admin password
       instead of `admin123`, a strong Android keystore password, backups of the
       keystore and secrets.
+      Stripe live: done 2026-12-23 on the current project instead (decision):
+      `stripe:setup` run on the client's live account (products, 8 prices,
+      portal, both webhooks to worldhair-server.onrender.com); the test-mode
+      Stripe ids cleared from the database (payout accounts, subscriptions,
+      payments); every salon sets up its payouts and subscription again.
 - [x] **Lists past 1 000 bookings**: PostgREST returns 1 000 rows at most, so
       the coiffeur's agenda and dashboard and the client's history silently
       drop bookings once there are more. Page them, or load a window (upcoming
