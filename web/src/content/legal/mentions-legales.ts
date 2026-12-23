@@ -11,7 +11,6 @@ export const LEGAL_NOTICE: LegalDocument = {
         `L'application WorldHair et le site WorldHair sont édités par ${COMPANY.name}, ${COMPANY.legalForm} au capital de ${COMPANY.capital}, dont le siège est situé ${COMPANY.address}.`,
         [
           `Immatriculation : ${COMPANY.registration}`,
-          `TVA intracommunautaire : ${COMPANY.vatNumber}`,
           `E-mail : ${COMPANY.email}`,
           `Téléphone : ${COMPANY.phone}`,
         ],

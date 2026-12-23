@@ -12,7 +12,6 @@ export const COMPANY = {
   address: "173 rue de Courcelles, 75017 Paris",
   /** Ville du greffe et numéro : « RCS Paris 123 456 789 », ou le numéro SIREN d'une entreprise individuelle. */
   registration: "RCS Paris 109 349 779",
-  vatNumber: "[Numéro de TVA intracommunautaire à compléter]",
   publicationDirector: "World Haire Corporation",
   email: "worldhairapp@hotmail.com",
   phone: "06 16 87 67 09",
