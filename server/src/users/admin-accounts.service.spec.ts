@@ -53,6 +53,25 @@ describe('AdminAccountsService', () => {
     await expect(service.list('particulier')).resolves.toHaveLength(1006);
   });
 
+  it("tells a coiffeur's dossier status apart from the account status", async () => {
+    supabase.seedApplication({ profileId: 'user-c', status: 'pending' });
+
+    const accounts = await service.list();
+    expect(accounts.find((a) => a.id === 'user-c')).toMatchObject({ accountStatus: 'active', applicationStatus: 'pending' });
+    expect(accounts.find((a) => a.id === 'user-p')?.applicationStatus).toBeNull();
+    await expect(service.getById('user-c')).resolves.toMatchObject({ applicationStatus: 'pending' });
+
+    supabase.seedApplication({ profileId: 'user-c', status: 'validated' });
+    await expect(service.setStatus('user-c', 'suspended')).resolves.toMatchObject({
+      accountStatus: 'suspended',
+      applicationStatus: 'validated',
+    });
+  });
+
+  it('a coiffeur who never sent a dossier has none', async () => {
+    await expect(service.list('coiffeur')).resolves.toMatchObject([{ id: 'user-c', applicationStatus: null }]);
+  });
+
   it('list() filters by role', async () => {
     const accounts = await service.list('coiffeur');
 

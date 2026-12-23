@@ -187,7 +187,7 @@ function AdminComptesPageContent() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 sm:gap-4">
+                  <div className="flex flex-wrap items-center gap-3 sm:gap-4">
                     <span
                       className={cn(
                         "rounded-full px-3 py-1 text-xs font-medium",
@@ -196,6 +196,17 @@ function AdminComptesPageContent() {
                     >
                       {STATUS_LABELS[account.accountStatus]}
                     </span>
+                    {/* « Actif » is only the account (not suspended or banned): a salon stays
+                        hidden from clients until its dossier is validated in Dossiers. */}
+                    {account.applicationStatus === "pending" && (
+                      <Link
+                        href="/admin/dossiers"
+                        title="À valider dans Dossiers"
+                        className="rounded-full bg-[#e4b980]/15 px-3 py-1 text-xs font-medium text-[#e4b980] transition-colors hover:bg-[#e4b980]/25"
+                      >
+                        Dossier en attente
+                      </Link>
+                    )}
                     <span className="text-xs text-[#93a6bc]">
                       {new Date(account.createdAt).toLocaleDateString("fr-FR")}
                     </span>

@@ -154,6 +154,8 @@ export interface AdminAccount {
   email: string;
   role: "particulier" | "coiffeur";
   accountStatus: "active" | "suspended" | "banned";
+  /** A coiffeur's dossier; null for a client, or a coiffeur who never sent one. */
+  applicationStatus: "pending" | "validated" | "rejected" | null;
   createdAt: string;
 }
 

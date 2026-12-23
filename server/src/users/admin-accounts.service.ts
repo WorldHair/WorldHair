@@ -3,7 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { BACK_OFFICE_ROLES, Role } from '../common/types/role';
 import { allPages } from '../common/utils/pages';
 import { SupabaseService } from '../database/supabase.service';
-import { AccountRole, AccountStatus, AdminAccountDto } from './dto/admin-account.dto';
+import { AccountRole, AccountStatus, AdminAccountDto, ApplicationStatus } from './dto/admin-account.dto';
 
 interface ProfileRow {
   id: string;
@@ -40,8 +40,9 @@ export class AdminAccountsService {
         .range(from, to),
     );
     const emailById = await this.emailsById(rows.map((row) => row.id));
+    const applicationById = rows.some((row) => row.role === 'coiffeur') ? await this.allApplicationStatuses() : new Map();
 
-    const accounts = rows.map((row) => this.toDto(row, emailById.get(row.id) ?? ''));
+    const accounts = rows.map((row) => this.toDto(row, emailById.get(row.id) ?? '', applicationById.get(row.id) ?? null));
 
     if (!search) {
       return accounts;
@@ -67,8 +68,7 @@ export class AdminAccountsService {
       throw new NotFoundException('Account not found.');
     }
 
-    const emailById = await this.emailsById([id]);
-    return this.toDto(data as ProfileRow, emailById.get(id) ?? '');
+    return this.oneAccount(data as ProfileRow);
   }
 
   async setStatus(id: string, status: AccountStatus): Promise<AdminAccountDto> {
@@ -106,8 +106,33 @@ export class AdminAccountsService {
       status,
     });
 
-    const emailById = await this.emailsById([id]);
-    return this.toDto(data as ProfileRow, emailById.get(id) ?? '');
+    return this.oneAccount(data as ProfileRow);
+  }
+
+  private async oneAccount(row: ProfileRow): Promise<AdminAccountDto> {
+    const emailById = await this.emailsById([row.id]);
+    const applicationStatus = row.role === 'coiffeur' ? await this.applicationStatusOf(row.id) : null;
+    return this.toDto(row, emailById.get(row.id) ?? '', applicationStatus);
+  }
+
+  /** Every dossier's status by coiffeur — read whole rather than by `.in(ids)`, which past a few hundred ids no longer fits in the request URL. */
+  private async allApplicationStatuses(): Promise<Map<string, ApplicationStatus>> {
+    const rows = await allPages<{ profile_id: string; status: string }>((from, to) =>
+      this.supabase.client.from('coiffeur_applications').select('profile_id, status').order('id').range(from, to),
+    );
+    return new Map(rows.map((row) => [row.profile_id, row.status as ApplicationStatus]));
+  }
+
+  private async applicationStatusOf(profileId: string): Promise<ApplicationStatus | null> {
+    const { data, error } = await this.supabase.client
+      .from('coiffeur_applications')
+      .select('status')
+      .eq('profile_id', profileId)
+      .maybeSingle();
+    if (error) {
+      throw new InternalServerErrorException(error.message);
+    }
+    return ((data as { status: string } | null)?.status as ApplicationStatus | undefined) ?? null;
   }
 
   /** No `admin.getUserByEmail`/bulk-by-id lookup in supabase-js — page through
@@ -134,7 +159,7 @@ export class AdminAccountsService {
     }
   }
 
-  private toDto(row: ProfileRow, email: string): AdminAccountDto {
+  private toDto(row: ProfileRow, email: string, applicationStatus: ApplicationStatus | null): AdminAccountDto {
     return {
       id: row.id,
       firstName: row.first_name,
@@ -142,6 +167,7 @@ export class AdminAccountsService {
       email,
       role: row.role as AccountRole,
       accountStatus: row.account_status as AccountStatus,
+      applicationStatus,
       createdAt: row.created_at,
     };
   }
