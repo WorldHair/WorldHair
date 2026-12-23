@@ -556,6 +556,27 @@ and offers « Réessayer ».
 - [x] **Platform settings**: trial days and commission rate in
       `/admin/parametres`.
       Done in Phases 4 and 5 (« Période d'essai » and « Commission »).
+- [x] **Three back-office roles** (client request 2026-12-23): `admin` the
+      main admin, everything; `admin_limited` (« Admin ») dashboard, dossiers,
+      comptes, rendez-vous (refund included), abonnements read-only, avis;
+      `moderator` (« Modérateur ») avis only. Prices, commission, trial,
+      publicités, contenu, paiements and « Gestion des admins » are the main
+      admin's. Each admin controller's `@Roles` is the gate; the website
+      hides what a tier can't open and sends a moderator to « Avis ». The main
+      admin picks the role when creating an account. DB: `moderator` added
+      to `profiles.role`. Seed: `equipe@admin.com` and `moderateur@admin.com`
+      (`bun run scripts/seed-admin-account.ts`).
+- [x] **Subscription prices from the admin** (client request 2026-12-23):
+      « Gestion des abonnements » in `/admin/parametres` sets Solo's and
+      Équipe's monthly price and one discount grid for 3, 6 and 12 months
+      paid at once (default -10 / -20 / -30 %). Saving makes the new prices in
+      Stripe (`PUT /admin/subscriptions/pricing`, shared with `bun run
+      stripe:setup` in `stripe-catalog-sync.ts`); salons already subscribed
+      keep theirs. The website's `/pro/abonnement` sells the four periods.
+      DB: `quarterly` and `semiannual` added to `coiffeur_subscriptions.plan`.
+      Checked against the Stripe test account (portal accepts the four
+      periods). Note: the grid's -30 % makes Solo yearly 20,99 €/month,
+      not the 19,99 € agreed in October; type 33,35 % to keep it.
 
 ## Phase 8 — GDPR, legal texts and production setup
 

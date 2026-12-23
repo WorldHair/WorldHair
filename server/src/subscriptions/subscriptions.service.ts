@@ -15,8 +15,9 @@ import { EnvironmentVariables } from '../config/env.validation';
 import { SupabaseService } from '../database/supabase.service';
 import { PlatformSettingsService } from '../settings/platform-settings.service';
 import { StripeService } from '../stripe/stripe.service';
-import { PLAN_LOOKUP_KEYS, PORTAL_CONFIGURATION_APP } from './stripe-catalog';
-import { SUBSCRIPTION_TIERS, SubscriptionTier, teamLimitOf, tierOfLookupKey } from './tiers';
+import { planOfPrice, PORTAL_CONFIGURATION_APP, tierOfPrice } from './stripe-catalog';
+import { PlanPrice, SubscriptionCatalogService } from './subscription-catalog.service';
+import { SubscriptionTier, teamLimitOf } from './tiers';
 import { SubscriptionNotifier } from './subscription-notifier';
 import {
   isListed,
@@ -55,13 +56,7 @@ export interface SubscriptionView {
   trialDays: number;
 }
 
-export interface PlanPrice {
-  tier: SubscriptionTier;
-  plan: SubscriptionPlan;
-  /** Euros, TTC. */
-  amount: number;
-  currency: string;
-}
+export type { PlanPrice };
 
 export interface AdminSubscriptionSummary {
   profileId: string;
@@ -85,13 +80,6 @@ interface ProfileRow {
   last_name: string;
 }
 
-interface PriceBook {
-  fetchedAt: number;
-  prices: PlanPrice[];
-  ids: Record<SubscriptionTier, Record<SubscriptionPlan, string>>;
-}
-
-const PRICE_CACHE_MS = 10 * 60_000;
 const DAY_MS = 86_400_000;
 /** Checkout refuses a `trial_end` closer than 48 hours. */
 const MIN_TRIAL_END_MS = 48 * 60 * 60_000;
@@ -122,10 +110,6 @@ function knownStatus(status: Stripe.Subscription.Status): StripeSubscriptionStat
   return STRIPE_STATUSES.includes(status as StripeSubscriptionStatus) ? (status as StripeSubscriptionStatus) : 'paused';
 }
 
-function planOf(price: Stripe.Price | undefined): SubscriptionPlan {
-  return price?.lookup_key?.endsWith('_yearly') || price?.recurring?.interval === 'year' ? 'yearly' : 'monthly';
-}
-
 /**
  * Coiffeur subscriptions (devis: "Abonnement professionnel Stripe", TODO.md
  * Phase 4). Sold on the website only: Stripe Checkout starts one, Stripe's
@@ -137,7 +121,6 @@ function planOf(price: Stripe.Price | undefined): SubscriptionPlan {
 @Injectable()
 export class SubscriptionsService {
   private readonly logger = new Logger(SubscriptionsService.name);
-  private priceBookCache: PriceBook | null = null;
   private portalConfigurationId_: string | null = null;
   /** One sync at a time per Stripe subscription (see `serialized`). */
   private readonly syncQueues = new Map<string, Promise<unknown>>();
@@ -146,6 +129,7 @@ export class SubscriptionsService {
     private readonly supabase: SupabaseService,
     private readonly applications: CoiffeurApplicationsService,
     private readonly stripe: StripeService,
+    private readonly catalog: SubscriptionCatalogService,
     private readonly settings: PlatformSettingsService,
     private readonly notifier: SubscriptionNotifier,
     private readonly config: ConfigService<EnvironmentVariables, true>,
@@ -180,8 +164,8 @@ export class SubscriptionsService {
     };
   }
 
-  async listPrices(): Promise<PlanPrice[]> {
-    return (await this.priceBook()).prices;
+  listPrices(): Promise<PlanPrice[]> {
+    return this.catalog.listPrices();
   }
 
   async createCheckoutSession(profileId: string, tier: SubscriptionTier, plan: SubscriptionPlan): Promise<{ url: string }> {
@@ -194,7 +178,7 @@ export class SubscriptionsService {
       throw new BadRequestException('Already subscribed: change it from the customer portal');
     }
     const pageUrl = this.pageUrl();
-    const [book, settings] = await Promise.all([this.priceBook(), this.settings.get()]);
+    const [price, settings] = await Promise.all([this.catalog.priceId(tier, plan), this.settings.get()]);
     const customer = await this.ensureCustomer(profileId, row);
     await this.assertNothingToBillYet(customer);
 
@@ -202,7 +186,7 @@ export class SubscriptionsService {
       mode: 'subscription',
       customer,
       client_reference_id: profileId,
-      line_items: [{ price: book.ids[tier][plan], quantity: 1 }],
+      line_items: [{ price, quantity: 1 }],
       subscription_data: {
         metadata: { profile_id: profileId },
         ...this.trialFor(row, settings.trialDays, new Date()),
@@ -431,8 +415,8 @@ export class SubscriptionsService {
     const periodEnd = isoFromSeconds(item?.current_period_end);
     const next: SubscriptionRow = {
       profile_id: profileId,
-      plan: planOf(item?.price),
-      tier: tierOfLookupKey(item?.price?.lookup_key),
+      plan: planOfPrice(item?.price),
+      tier: tierOfPrice(item?.price),
       status,
       stripe_customer_id: customerId,
       stripe_subscription_id: subscription.id,
@@ -490,30 +474,6 @@ export class SubscriptionsService {
       throw new ServiceUnavailableException('WEB_APP_URL is not configured');
     }
     return url;
-  }
-
-  private async priceBook(): Promise<PriceBook> {
-    if (this.priceBookCache && Date.now() - this.priceBookCache.fetchedAt < PRICE_CACHE_MS) {
-      return this.priceBookCache;
-    }
-    const { data } = await this.stripe.client.prices.list({
-      lookup_keys: SUBSCRIPTION_TIERS.flatMap((tier) => Object.values(PLAN_LOOKUP_KEYS[tier])),
-      active: true,
-    });
-    const prices: PlanPrice[] = [];
-    const ids = { solo: {}, team: {} } as PriceBook['ids'];
-    for (const tier of SUBSCRIPTION_TIERS) {
-      for (const plan of ['monthly', 'yearly'] as const) {
-        const price = data.find((candidate) => candidate.lookup_key === PLAN_LOOKUP_KEYS[tier][plan]);
-        if (!price) {
-          throw new ServiceUnavailableException('Stripe prices are missing: run `bun run stripe:setup`');
-        }
-        prices.push({ tier, plan, amount: (price.unit_amount ?? 0) / 100, currency: price.currency });
-        ids[tier][plan] = price.id;
-      }
-    }
-    this.priceBookCache = { fetchedAt: Date.now(), prices, ids };
-    return this.priceBookCache;
   }
 
   /**

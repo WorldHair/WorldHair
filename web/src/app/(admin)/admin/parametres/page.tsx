@@ -1,17 +1,15 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { useAdminSession } from "@/components/admin/AdminAuthGuard";
 import { AdminTopBar } from "@/components/admin/AdminTopBar";
 import { PlatformSettingsCard } from "@/components/admin/PlatformSettingsCard";
+import { SubscriptionPricingCard } from "@/components/admin/SubscriptionPricingCard";
 import { Pagination, pageSlice } from "@/components/admin/Pagination";
-import {
-  type AdminSession,
-  getAdminSession,
-  updateAdminEmail,
-  updateAdminPassword,
-} from "@/services/adminAuth";
+import { type AdminTier, updateAdminEmail, updateAdminPassword } from "@/services/adminAuth";
 import {
   type AdminUser,
+  type CreatableAdminTier,
   createAdmin,
   deleteAdmin,
   listAdmins,
@@ -19,20 +17,38 @@ import {
 import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
-const TIER_LABELS: Record<AdminUser["tier"], string> = {
-  admin: "Admin",
-  admin_limited: "Modérateur",
+const TIER_LABELS: Record<AdminTier, string> = {
+  admin: "Admin principal",
+  admin_limited: "Admin",
+  moderator: "Modérateur",
 };
 
-const TIER_STYLES: Record<AdminUser["tier"], string> = {
+const TIER_STYLES: Record<AdminTier, string> = {
   admin: "bg-[#2a93d5]/15 text-[#2a93d5]",
-  admin_limited: "bg-white/10 text-[#93a6bc]",
+  admin_limited: "bg-[#e4b980]/15 text-[#e4b980]",
+  moderator: "bg-white/10 text-[#93a6bc]",
 };
+
+/** What each tier the main admin creates can do (server/src/common/types/role.ts). */
+const CREATABLE_TIERS: { tier: CreatableAdminTier; label: string; detail: string }[] = [
+  {
+    tier: "admin_limited",
+    label: "Admin",
+    detail: "Tableau de bord, dossiers coiffeurs, comptes, rendez-vous, abonnements (lecture) et avis. Pas les prix, la commission, l'essai, les publicités, le contenu ni les paiements.",
+  },
+  {
+    tier: "moderator",
+    label: "Modérateur",
+    detail: "Les avis seulement : il masque ou supprime les avis injurieux, diffamatoires, sexistes, racistes…",
+  },
+];
 
 const ADMINS_PAGE_SIZE = 5;
 
 export default function AdminParametresPage() {
-  const [email, setEmail] = useState("");
+  const session = useAdminSession();
+  const isMainAdmin = session.tier === "admin";
+  const [email, setEmail] = useState(session.email);
   const [emailSaving, setEmailSaving] = useState(false);
   const [emailMessage, setEmailMessage] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
@@ -42,27 +58,18 @@ export default function AdminParametresPage() {
   const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
-  const [session, setSession] = useState<AdminSession | null>(null);
   const [admins, setAdmins] = useState<AdminUser[]>([]);
   const [adminsLoading, setAdminsLoading] = useState(true);
   const [adminsError, setAdminsError] = useState<string | null>(null);
   const [newAdminEmail, setNewAdminEmail] = useState("");
   const [newAdminPassword, setNewAdminPassword] = useState("");
+  const [newAdminTier, setNewAdminTier] = useState<CreatableAdminTier>("admin_limited");
   const [creatingAdmin, setCreatingAdmin] = useState(false);
   const [createAdminError, setCreateAdminError] = useState<string | null>(null);
   const [createAdminMessage, setCreateAdminMessage] = useState<string | null>(null);
   const [adminsPage, setAdminsPage] = useState(1);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-
-  useEffect(() => {
-    getAdminSession().then((data) => {
-      if (data) {
-        setEmail(data.email);
-        setSession(data);
-      }
-    });
-  }, []);
 
   const loadAdmins = useCallback(() => {
     listAdmins()
@@ -75,16 +82,16 @@ export default function AdminParametresPage() {
   }, []);
 
   useEffect(() => {
-    if (session?.tier === "admin") loadAdmins();
-  }, [session, loadAdmins]);
+    if (isMainAdmin) loadAdmins();
+  }, [isMainAdmin, loadAdmins]);
 
   const handleCreateAdmin = async () => {
     setCreatingAdmin(true);
     setCreateAdminError(null);
     setCreateAdminMessage(null);
     try {
-      await createAdmin(newAdminEmail, newAdminPassword);
-      setCreateAdminMessage("Administrateur créé.");
+      await createAdmin(newAdminEmail, newAdminPassword, newAdminTier);
+      setCreateAdminMessage(`Compte ${TIER_LABELS[newAdminTier]} créé.`);
       setNewAdminEmail("");
       setNewAdminPassword("");
       setAdminsPage(1);
@@ -153,7 +160,7 @@ export default function AdminParametresPage() {
               {email[0]?.toUpperCase() ?? "?"}
             </span>
             <div className="min-w-0">
-              <p className="text-sm font-medium text-[#f2f6fb]">Administrateur</p>
+              <p className="text-sm font-medium text-[#f2f6fb]">{TIER_LABELS[session.tier]}</p>
               <p className="truncate text-xs text-[#93a6bc]">{email || "…"}</p>
             </div>
           </div>
@@ -205,17 +212,45 @@ export default function AdminParametresPage() {
             </div>
           </div>
 
-          <PlatformSettingsCard />
+          {isMainAdmin && <SubscriptionPricingCard />}
 
-          {session?.tier === "admin" && (
+          {isMainAdmin && <PlatformSettingsCard />}
+
+          {isMainAdmin && (
             <div className="flex flex-col gap-4 rounded-2xl bg-[#111c2e] p-5">
               <div>
                 <p className="text-sm font-medium text-[#f2f6fb]">Gestion des admins</p>
                 <p className="text-xs text-[#5b7186]">
-                  Les administrateurs créés ici ont tous les droits sauf celui d&apos;en créer
-                  d&apos;autres.
+                  Vous seul gardez l&apos;accès à tout. Choisissez le rôle de chaque compte créé.
                 </p>
               </div>
+
+              <fieldset className="grid gap-2 sm:grid-cols-2">
+                <legend className="sr-only">Rôle du compte</legend>
+                {CREATABLE_TIERS.map((option) => (
+                  <label
+                    key={option.tier}
+                    className={cn(
+                      "flex cursor-pointer flex-col gap-1 rounded-xl border bg-[#080f1a] p-3",
+                      "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[#2a93d5]",
+                      newAdminTier === option.tier ? "border-[#2a93d5]" : "border-transparent",
+                    )}
+                  >
+                    <span className="flex items-center gap-2 text-sm font-medium text-[#f2f6fb]">
+                      <input
+                        type="radio"
+                        name="new-admin-tier"
+                        value={option.tier}
+                        checked={newAdminTier === option.tier}
+                        onChange={() => setNewAdminTier(option.tier)}
+                        className="accent-[#2a93d5]"
+                      />
+                      {option.label}
+                    </span>
+                    <span className="text-xs text-[#93a6bc]">{option.detail}</span>
+                  </label>
+                ))}
+              </fieldset>
 
               <div className="flex flex-wrap items-end gap-2">
                 <label className="flex min-w-[180px] flex-1 flex-col gap-1.5 text-xs text-[#93a6bc]">
@@ -272,7 +307,7 @@ export default function AdminParametresPage() {
                         >
                           {TIER_LABELS[admin.tier]}
                         </span>
-                        {admin.id !== session?.userId && (
+                        {admin.id !== session.userId && (
                           <button
                             type="button"
                             aria-label="Supprimer cet administrateur"

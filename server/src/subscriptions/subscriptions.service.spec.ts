@@ -13,6 +13,7 @@ import { PlatformSettingsService } from '../settings/platform-settings.service';
 import { StripeService } from '../stripe/stripe.service';
 import { FakeStripe } from '../../test/utils/fakes/fake-stripe';
 import { FakeSupabaseService } from '../../test/utils/fakes/fake-supabase.service';
+import { SubscriptionCatalogService } from './subscription-catalog.service';
 import { SubscriptionNotifier } from './subscription-notifier';
 import { SubscriptionsService } from './subscriptions.service';
 
@@ -69,10 +70,12 @@ describe('SubscriptionsService', () => {
       new FakePushService() as unknown as PushService,
     );
     mail = new MailService(config);
+    const stripeService = new StripeService(stripe as unknown as Stripe, config);
     service = new SubscriptionsService(
       supabase as unknown as SupabaseService,
       new CoiffeurApplicationsService(supabase as unknown as SupabaseService, new EventEmitter2()),
-      new StripeService(stripe as unknown as Stripe, config),
+      stripeService,
+      new SubscriptionCatalogService(stripeService, config),
       new PlatformSettingsService(supabase as unknown as SupabaseService),
       new SubscriptionNotifier(supabase as unknown as SupabaseService, notifications, mail),
       config,

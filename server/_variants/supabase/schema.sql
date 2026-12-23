@@ -28,12 +28,14 @@ create table public.profiles (
   first_name text not null default '',
   last_name text not null default '',
   photo_url text,
-  -- 'admin_limited' (TODO.md/web "Paramètres" → create-admin section): every
-  -- admin capability except creating more admins — see is_admin() below and
-  -- server/src/admin-users/.
+  -- Three back-office tiers (client request 2026-12-23, server/src/common/
+  -- types/role.ts): 'admin' the main admin, everything; 'admin_limited'
+  -- (« Admin ») the day-to-day pages, no money settings, ads, content or
+  -- admins; 'moderator' (« Modérateur ») reviews only. The main admin creates
+  -- the other two from "Paramètres" (server/src/admin-users/).
   -- 'staff' (TODO.md Phase 3): a coiffeur who works in someone else's salon,
   -- joined with the owner's code — see salon_staff below and server/src/staff/.
-  role text not null default 'particulier' check (role in ('particulier', 'coiffeur', 'staff', 'admin', 'admin_limited')),
+  role text not null default 'particulier' check (role in ('particulier', 'coiffeur', 'staff', 'admin', 'admin_limited', 'moderator')),
   account_status text not null default 'active' check (account_status in ('active', 'suspended', 'banned')),
   -- The CGU and privacy policy this user accepted (TODO.md Phase 8): at
   -- sign-up (handle_new_user, from the app's sign-up metadata), then again
@@ -117,6 +119,8 @@ execute procedure public.set_updated_at ();
 -- Shared "is the caller an admin" check for any RLS policy that needs it
 -- (storage.objects policies below, and any future one) — SECURITY DEFINER so
 -- it doesn't depend on the calling role's own grant on public.profiles.
+-- 'moderator' is left out on purpose: reviews go through the API, and a
+-- moderator has no business reading dossiers or uploading media.
 create or replace function public.is_admin ()
 returns boolean
 language sql
@@ -1210,7 +1214,9 @@ values ('data-exports', 'data-exports', false);
 -- current_period_end.
 create table public.coiffeur_subscriptions (
   profile_id uuid primary key references public.profiles (id) on delete cascade,
-  plan text not null default 'monthly' check (plan in ('monthly', 'yearly')),
+  -- The billing period: 1, 3, 6 or 12 months, each prepaid (client request
+  -- 2026-12-23: a discount grid by length, server/src/subscriptions/stripe-catalog.ts).
+  plan text not null default 'monthly' check (plan in ('monthly', 'quarterly', 'semiannual', 'yearly')),
   -- What the salon pays for (TODO.md Phase 3): 'solo' (the owner alone) or
   -- 'team' (up to five people, owner included). `plan` is its billing period.
   tier text not null default 'solo' check (tier in ('solo', 'team')),

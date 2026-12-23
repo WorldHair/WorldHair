@@ -16,7 +16,7 @@ import { ROUTES } from "../../features/auth/routing";
 import { countBookingsAfterEnd, describeSubscription } from "../../features/pro/subscription";
 import { teamSizeLabel } from "../../features/pro/team";
 import { tierLabel } from "../../features/pro/tiers";
-import type { Subscription } from "../../features/pro/types";
+import { PLAN_LABELS, type Subscription } from "../../features/pro/types";
 import { fullDate } from "../../utils/date";
 import { MyDataGroups } from "../../components/account/MyDataGroups";
 
@@ -185,7 +185,7 @@ export default function ProAccount() {
             label="Formule"
             value={
               tierLabel(subscription.tier) +
-              (hasPlan ? " · " + (subscription.plan === "yearly" ? "Annuelle" : "Mensuelle") : " · offerte") +
+              (hasPlan ? " · " + PLAN_LABELS[subscription.plan] : " · offerte") +
               (subscription.teamLimit > 1 ? " · jusqu'à " + subscription.teamLimit + " personnes" : "")
             }
           />

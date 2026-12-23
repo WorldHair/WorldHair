@@ -27,14 +27,21 @@ describe('AdminUsersService', () => {
     expect(admins[0]).toMatchObject({ id: 'user-a', email: 'admin@worldhair.app', tier: 'admin' });
   });
 
-  it('create() always mints an admin_limited account, never a second full admin', async () => {
-    const created = await service.create('moderator@worldhair.app', 'password123');
+  it('create() mints an « Admin » by default, never a second main admin', async () => {
+    const created = await service.create('equipe@worldhair.app', 'password123');
 
-    expect(created).toMatchObject({ email: 'moderator@worldhair.app', tier: 'admin_limited' });
+    expect(created).toMatchObject({ email: 'equipe@worldhair.app', tier: 'admin_limited' });
 
     const admins = await service.list();
     expect(admins).toHaveLength(2);
     expect(admins.find((a) => a.id === created.id)).toMatchObject({ tier: 'admin_limited' });
+  });
+
+  it('create() mints a « Modérateur » when asked, and list() shows it', async () => {
+    const created = await service.create('moderator@worldhair.app', 'password123', 'moderator');
+
+    expect(created).toMatchObject({ tier: 'moderator' });
+    expect((await service.list()).find((a) => a.id === created.id)).toMatchObject({ tier: 'moderator' });
   });
 
   it('create()\'d account never shows up in the particulier/coiffeur accounts list', async () => {
@@ -44,16 +51,19 @@ describe('AdminUsersService', () => {
     expect(admins.map((a) => a.id)).toContain(created.id);
     // Sanity: the fake seeds a blank 'particulier' profile by default, then
     // AdminUsersService.create() must have promoted it to admin_limited —
-    // list() filtering on ['admin', 'admin_limited'] proves that happened.
+    // list() filtering on the back-office roles proves that happened.
   });
 
-  it("remove() deletes another admin's account, of either tier", async () => {
-    const created = await service.create('moderator@worldhair.app', 'password123');
+  it("remove() deletes another back-office account, of any tier", async () => {
+    const admin = await service.create('equipe@worldhair.app', 'password123');
+    const moderator = await service.create('moderator@worldhair.app', 'password123', 'moderator');
 
-    await service.remove(created.id, 'user-a');
+    await service.remove(admin.id, 'user-a');
+    await service.remove(moderator.id, 'user-a');
 
     const admins = await service.list();
-    expect(admins.map((a) => a.id)).not.toContain(created.id);
+    expect(admins.map((a) => a.id)).not.toContain(admin.id);
+    expect(admins.map((a) => a.id)).not.toContain(moderator.id);
   });
 
   it('remove() refuses to delete your own account', async () => {

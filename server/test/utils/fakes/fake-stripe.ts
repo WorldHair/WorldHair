@@ -1,11 +1,25 @@
 import type Stripe from 'stripe';
 
-/** What the setup script (scripts/stripe-setup.ts) creates: a monthly and a yearly price per tier, found by lookup key. */
-const PRICES = [
-  { id: 'price_solo_monthly', lookup_key: 'worldhair_solo_monthly', unit_amount: 2999, currency: 'eur', recurring: { interval: 'month' } },
-  { id: 'price_solo_yearly', lookup_key: 'worldhair_solo_yearly', unit_amount: 23988, currency: 'eur', recurring: { interval: 'year' } },
-  { id: 'price_team_monthly', lookup_key: 'worldhair_team_monthly', unit_amount: 4999, currency: 'eur', recurring: { interval: 'month' } },
-  { id: 'price_team_yearly', lookup_key: 'worldhair_team_yearly', unit_amount: 47988, currency: 'eur', recurring: { interval: 'year' } },
+interface FakePrice {
+  id: string;
+  lookup_key: string | null;
+  unit_amount: number;
+  currency: string;
+  active: boolean;
+  recurring: { interval: string; interval_count?: number };
+  metadata?: Record<string, string>;
+  product?: string;
+}
+
+/**
+ * What an account set up before the 3- and 6-month periods has: a monthly
+ * and a yearly price per tier, found by lookup key, without metadata.
+ */
+const PRICES: FakePrice[] = [
+  { id: 'price_solo_monthly', lookup_key: 'worldhair_solo_monthly', unit_amount: 2999, currency: 'eur', active: true, recurring: { interval: 'month' } },
+  { id: 'price_solo_yearly', lookup_key: 'worldhair_solo_yearly', unit_amount: 23988, currency: 'eur', active: true, recurring: { interval: 'year' } },
+  { id: 'price_team_monthly', lookup_key: 'worldhair_team_monthly', unit_amount: 4999, currency: 'eur', active: true, recurring: { interval: 'month' } },
+  { id: 'price_team_yearly', lookup_key: 'worldhair_team_yearly', unit_amount: 47988, currency: 'eur', active: true, recurring: { interval: 'year' } },
 ];
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -15,7 +29,7 @@ export interface FakeSubscriptionInput {
   customer: string;
   status: Stripe.Subscription.Status;
   profileId?: string;
-  plan?: 'monthly' | 'yearly';
+  plan?: 'monthly' | 'quarterly' | 'semiannual' | 'yearly';
   /** Which tier's price it bills (TODO.md Phase 3); solo by default. */
   tier?: 'solo' | 'team';
   /** Unix seconds, like Stripe. */
@@ -61,8 +75,11 @@ export class FakeStripe {
   readonly checkoutIdempotencyKeys: (string | undefined)[] = [];
   readonly portalSessionsCreated: Stripe.BillingPortal.SessionCreateParams[] = [];
   /** Set to [] to play a Stripe account where the setup script was never run. */
-  prices_: typeof PRICES = PRICES;
+  prices_: FakePrice[] = PRICES.map((price) => ({ ...price, recurring: { ...price.recurring } }));
+  products_: { id: string; name: string; metadata: Record<string, string> }[] = [];
   portalConfigurations: { id: string; metadata: Record<string, string> }[] = [];
+  /** What was sent to `billingPortal.configurations.create` / `update`, in order. */
+  readonly portalConfigurationWrites: Stripe.BillingPortal.ConfigurationUpdateParams[] = [];
   /** Milliseconds each coming `subscriptions.retrieve` waits before answering, in call order. */
   retrieveDelays: number[] = [];
   /** What was asked of `subscriptions.cancel` / `subscriptions.update`, in order. */
@@ -175,13 +192,64 @@ export class FakeStripe {
     },
     configurations: {
       list: async () => ({ data: this.portalConfigurations }),
+      create: async (params: Stripe.BillingPortal.ConfigurationCreateParams) => {
+        this.portalConfigurationWrites.push(params);
+        const configuration = { id: `bpc_test_${this.portalConfigurations.length + 1}`, metadata: { ...(params.metadata as Record<string, string>) } };
+        this.portalConfigurations.push(configuration);
+        return configuration;
+      },
+      update: async (id: string, params: Stripe.BillingPortal.ConfigurationUpdateParams) => {
+        this.portalConfigurationWrites.push(params);
+        return this.portalConfigurations.find((configuration) => configuration.id === id);
+      },
+    },
+  };
+
+  readonly products = {
+    list: async () => ({ data: this.products_ }),
+    create: async (params: Stripe.ProductCreateParams) => {
+      const product = { id: `prod_test_${this.products_.length + 1}`, name: params.name, metadata: { ...(params.metadata as Record<string, string>) } };
+      this.products_.push(product);
+      return product;
     },
   };
 
   readonly prices = {
     list: async (params: Stripe.PriceListParams) => ({
-      data: this.prices_.filter((price) => params.lookup_keys?.includes(price.lookup_key)),
+      data: this.prices_.filter(
+        (price) =>
+          price.lookup_key !== null &&
+          params.lookup_keys?.includes(price.lookup_key) &&
+          (params.active === undefined || price.active === params.active),
+      ),
     }),
+    /** Like Stripe, `transfer_lookup_key` takes the key from the price that had it. */
+    create: async (params: Stripe.PriceCreateParams) => {
+      const key = params.lookup_key ?? null;
+      const holder = this.prices_.find((price) => key !== null && price.lookup_key === key);
+      if (holder && !params.transfer_lookup_key) {
+        throw new Error(`A price (${holder.id}) already uses the lookup key ${key}`);
+      }
+      if (holder) holder.lookup_key = null;
+      const price: FakePrice = {
+        id: `price_test_${this.prices_.length + 1}`,
+        lookup_key: key,
+        unit_amount: params.unit_amount ?? 0,
+        currency: params.currency,
+        active: true,
+        recurring: { interval: params.recurring!.interval, interval_count: params.recurring!.interval_count ?? 1 },
+        metadata: { ...(params.metadata as Record<string, string>) },
+        product: params.product,
+      };
+      this.prices_.push(price);
+      return price;
+    },
+    update: async (id: string, params: Stripe.PriceUpdateParams) => {
+      const price = this.prices_.find((candidate) => candidate.id === id);
+      if (!price) throw new Error(`No such price: '${id}'`);
+      if (params.active !== undefined) price.active = params.active;
+      return price;
+    },
   };
 
   readonly subscriptions = {
@@ -413,9 +481,10 @@ export class FakeStripe {
 
   /** Test convenience: the subscription as `subscriptions.retrieve` returns it from now on. */
   putSubscription(input: FakeSubscriptionInput): Stripe.Subscription {
-    const price = PRICES.find(
-      (candidate) => candidate.lookup_key === `worldhair_${input.tier ?? 'solo'}_${input.plan === 'yearly' ? 'yearly' : 'monthly'}`,
-    )!;
+    const key = `worldhair_${input.tier ?? 'solo'}_${input.plan ?? 'monthly'}`;
+    const price =
+      this.prices_.find((candidate) => candidate.lookup_key === key) ??
+      ({ id: `price_${key}`, lookup_key: key, unit_amount: 0, currency: 'eur', active: true, recurring: { interval: 'month' } } satisfies FakePrice);
     const subscription = {
       id: input.id,
       object: 'subscription',

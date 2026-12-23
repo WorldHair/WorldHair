@@ -13,7 +13,7 @@ export const COMPANY = {
   /** Ville du greffe et numéro : « RCS Paris 123 456 789 », ou le numéro SIREN d'une entreprise individuelle. */
   registration: "RCS Paris 109 349 779",
   vatNumber: "[Numéro de TVA intracommunautaire à compléter]",
-  publicationDirector: "André Neola, président",
+  publicationDirector: "World Haire Corporation",
   email: "worldhairapp@hotmail.com",
   phone: "06 16 87 67 09",
   /** Médiateur de la consommation (obligatoire en France pour les litiges avec des particuliers) : nom, site web. */

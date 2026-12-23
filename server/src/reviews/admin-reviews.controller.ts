@@ -6,9 +6,10 @@ import { ModeratedReviewDto, ReviewsService, UserBlockDto } from './reviews.serv
 /**
  * "Signalement / modération avis (admin)" — the web admin's « Avis » page:
  * the reported reviews with who reported them and why, the hidden ones to
- * put back, and the decision on each.
+ * put back, and the decision on each. Every back-office tier: it is all a
+ * moderator sees.
  */
-@Roles('admin', 'admin_limited')
+@Roles('admin', 'admin_limited', 'moderator')
 @Controller('admin/reviews')
 export class AdminReviewsController {
   constructor(private readonly reviews: ReviewsService) {}

@@ -1,15 +1,17 @@
 import {
+  availablePlans,
   describeFormula,
   describeMySubscription,
   describePrice,
   formatEuros,
   formulaLabel,
   landingAfterSignIn,
+  periodAmount,
+  periodSaving,
+  planSaving,
   priceFor,
   TIER_INFO,
-  tierSaving,
   trialSentence,
-  yearlySaving,
 } from "./subscription";
 import type { MySubscription, PlanPrice } from "@/services/proApi";
 
@@ -96,42 +98,55 @@ describe("describeMySubscription", () => {
   });
 });
 
-describe("yearlySaving", () => {
-  it("counts the months the yearly plan saves", () => {
-    expect(yearlySaving(19, 182)).toBe("2 mois offerts");
-    expect(yearlySaving(19, 205)).toBe("1 mois offert");
-    expect(yearlySaving(19, 228)).toBeNull();
+describe("periodAmount", () => {
+  it("prices a period like the server does: monthly × months, less the grid, in whole cents", () => {
+    expect(periodAmount(29.99, 1, 0)).toBe(29.99);
+    expect(periodAmount(29.99, 3, 10)).toBe(80.97);
+    expect(periodAmount(29.99, 6, 20)).toBe(143.95);
+    expect(periodAmount(29.99, 12, 30)).toBe(251.92);
+    expect(periodAmount(29.99, 12, 33.35)).toBe(239.86);
+    expect(periodAmount(15, 3, 10)).toBe(40.5);
   });
 });
 
-describe("tierSaving", () => {
-  it("computes what each tier's yearly plan saves against twelve monthly payments", () => {
-    // Solo: 12 × 29,99 − 239,88 = 120 € = 4 months; Équipe: 12 × 49,99 − 479,88 = 120 € = 2,4 months.
-    expect(tierSaving(PRICES, "solo")).toBe("4 mois offerts");
-    expect(tierSaving(PRICES, "team")).toBe("2 mois offerts");
+describe("periodSaving", () => {
+  it("says what a period saves against its months paid one by one, in whole percent", () => {
+    expect(periodSaving(29.99, 3, 80.97)).toBe("−10 %");
+    expect(periodSaving(29.99, 12, 239.88)).toBe("−33 %");
+    expect(periodSaving(29.99, 6, 179.94)).toBeNull();
   });
 
-  it("follows the prices it is given", () => {
-    const cheaper = PRICES.map((price) =>
-      price.tier === "team" && price.plan === "yearly" ? { ...price, amount: 515 } : price,
-    );
-    expect(tierSaving(cheaper, "team")).toBe("1 mois offert");
-  });
-
-  it("says nothing when a price is missing or the yearly plan saves nothing", () => {
-    expect(tierSaving(PRICES.filter((price) => price.tier !== "team"), "team")).toBeNull();
-    expect(tierSaving(PRICES.filter((price) => price.plan !== "yearly"), "solo")).toBeNull();
-    const same = PRICES.map((price) => (price.tier === "solo" && price.plan === "yearly" ? { ...price, amount: 359.88 } : price));
-    expect(tierSaving(same, "solo")).toBeNull();
+  it("doesn't lose a percent to floating point", () => {
+    // 29,99 × 3 is 89,97000000000001 in floating point.
+    expect(periodSaving(29.99, 3, 80.97)).toBe("−10 %");
+    expect(periodSaving(9.99, 3, 26.97)).toBe("−10 %");
   });
 });
 
-describe("yearlySaving rounding", () => {
-  it("doesn't lose a whole month to floating point", () => {
-    // Nine monthly payments of 29,99 € (269,91 €) are exactly three free months; in floating point it comes to 2,9999….
-    expect(yearlySaving(29.99, 269.91)).toBe("3 mois offerts");
-    expect(yearlySaving(29.99, 269.92)).toBe("2 mois offerts");
-    expect(yearlySaving(9.99, 109.89)).toBe("1 mois offert");
+describe("planSaving", () => {
+  it("computes what each tier's period saves, from the prices the API lists", () => {
+    // Solo: 239,88 € instead of 12 × 29,99 = 359,88 €; Équipe: 479,88 € instead of 599,88 €.
+    expect(planSaving(PRICES, "solo", "yearly")).toBe("−33 %");
+    expect(planSaving(PRICES, "team", "yearly")).toBe("−20 %");
+    expect(planSaving(PRICES, "solo", "monthly")).toBeNull();
+  });
+
+  it("says nothing when a price is missing", () => {
+    expect(planSaving(PRICES, "solo", "quarterly")).toBeNull();
+    expect(planSaving(PRICES.filter((price) => price.plan !== "monthly"), "solo", "yearly")).toBeNull();
+  });
+});
+
+describe("availablePlans", () => {
+  it("offers only the periods both formulas are on sale for", () => {
+    expect(availablePlans(PRICES)).toEqual(["monthly", "yearly"]);
+    const withQuarter = [
+      ...PRICES,
+      { tier: "solo", plan: "quarterly", amount: 80.97, currency: "eur" },
+      { tier: "team", plan: "quarterly", amount: 134.97, currency: "eur" },
+    ] satisfies PlanPrice[];
+    expect(availablePlans(withQuarter)).toEqual(["monthly", "quarterly", "yearly"]);
+    expect(availablePlans(null)).toEqual([]);
   });
 });
 
@@ -157,6 +172,8 @@ describe("formulaLabel", () => {
   it("puts a formula and its billing period on one line", () => {
     expect(formulaLabel("team", "yearly")).toBe("Équipe · annuelle");
     expect(formulaLabel("solo", "monthly")).toBe("Solo · mensuelle");
+    expect(formulaLabel("solo", "quarterly")).toBe("Solo · trimestrielle");
+    expect(formulaLabel("team", "semiannual")).toBe("Équipe · semestrielle");
   });
 
   it("doesn't pretend an offered subscription is billed", () => {
@@ -187,6 +204,15 @@ describe("describePrice", () => {
     const team = describePrice(PRICES[3]);
     expect(plain(team.perMonth)).toBe("39,99 €");
     expect(plain(team.billing)).toBe("facturé 479,88 € par an");
+  });
+
+  it("shows 3 and 6 months per month too, with how often they are billed", () => {
+    const quarter = describePrice({ tier: "solo", plan: "quarterly", amount: 80.97, currency: "eur" });
+    expect(plain(quarter.perMonth)).toBe("26,99 €");
+    expect(plain(quarter.billing)).toBe("facturé 80,97 € tous les 3 mois");
+    expect(plain(trialSentence(14, { tier: "solo", plan: "semiannual", amount: 143.95, currency: "eur" }))).toBe(
+      "14 jours d'essai gratuit, puis 143,95 € tous les 6 mois.",
+    );
   });
 });
 

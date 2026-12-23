@@ -7,8 +7,12 @@
 
 import type { SubscriptionTier } from './tiers';
 
-/** The billing period; the tier (Solo or Équipe) is separate. */
-export type SubscriptionPlan = 'monthly' | 'yearly';
+/**
+ * The billing period, prepaid: 1, 3, 6 or 12 months (client request
+ * 2026-12-23, a discount grid by length — stripe-catalog.ts). The tier (Solo
+ * or Équipe) is separate.
+ */
+export type SubscriptionPlan = 'monthly' | 'quarterly' | 'semiannual' | 'yearly';
 
 /** Stripe's own subscription statuses, word for word; 'none' before any Checkout. */
 export type StripeSubscriptionStatus =

@@ -7,9 +7,8 @@ import { CreateAdminDto } from './dto/create-admin.dto';
 import { AdminUserDto } from './dto/admin-user.dto';
 
 /**
- * `@Roles('admin')` only — deliberately excludes `admin_limited`, since
- * creating, removing, or even just seeing who else has admin access is
- * capability the lower tier doesn't get.
+ * `@Roles('admin')` only: creating, removing, or even just seeing who else
+ * has back-office access is the main admin's alone.
  */
 @Roles('admin')
 @Controller('admin/admins')
@@ -23,7 +22,7 @@ export class AdminUsersController {
 
   @Post()
   create(@Body() dto: CreateAdminDto): Promise<AdminUserDto> {
-    return this.adminUsers.create(dto.email, dto.password);
+    return this.adminUsers.create(dto.email, dto.password, dto.tier);
   }
 
   @Delete(':id')

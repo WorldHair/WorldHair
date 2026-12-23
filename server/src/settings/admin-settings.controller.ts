@@ -3,8 +3,8 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { UpdatePlatformSettingsDto } from './dto/update-platform-settings.dto';
 import { PlatformSettings, PlatformSettingsService } from './platform-settings.service';
 
-/** /admin/parametres → "Période d'essai". Both admin tiers, like the rest of the back-office. */
-@Roles('admin', 'admin_limited')
+/** /admin/parametres → trial and commission. The main admin only (client request 2026-12-23). */
+@Roles('admin')
 @Controller('admin/settings')
 export class AdminSettingsController {
   constructor(private readonly settings: PlatformSettingsService) {}

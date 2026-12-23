@@ -1,6 +1,7 @@
 "use client";
 
-import { ADMIN_NAV_ITEMS } from "@/components/admin/adminNav";
+import { useAdminSession } from "@/components/admin/AdminAuthGuard";
+import { navItemsFor } from "@/components/admin/adminNav";
 import {
   Sheet,
   SheetClose,
@@ -9,12 +10,12 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/Sheet";
-import { getAdminSession, signOutAdmin } from "@/services/adminAuth";
+import { signOutAdmin } from "@/services/adminAuth";
 import { cn } from "@/lib/utils";
 import { LogOut, Menu, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 function initialsFor(firstName: string, lastName: string, email: string): string {
   const fromName = `${firstName[0] ?? ""}${lastName[0] ?? ""}`;
@@ -29,23 +30,19 @@ export function AdminTopBar({ title }: { title: string }) {
   const pathname = usePathname();
   const [search, setSearch] = useState("");
   const [focused, setFocused] = useState(false);
-  const [initials, setInitials] = useState<string | null>(null);
-
-  useEffect(() => {
-    getAdminSession().then((session) => {
-      if (session) setInitials(initialsFor(session.firstName, session.lastName, session.email));
-    });
-  }, []);
+  const session = useAdminSession();
+  const initials = initialsFor(session.firstName, session.lastName, session.email);
+  const items = useMemo(() => navItemsFor(session.tier), [session.tier]);
 
   const suggestions = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (query.length < MIN_QUERY_LENGTH) return [];
-    return ADMIN_NAV_ITEMS.filter(
+    return items.filter(
       (item) =>
         item.label.toLowerCase().includes(query) ||
         item.keywords.some((keyword) => keyword.toLowerCase().includes(query)),
     ).slice(0, 6);
-  }, [search]);
+  }, [search, items]);
 
   const handleLogout = async () => {
     await signOutAdmin();
@@ -143,7 +140,7 @@ export function AdminTopBar({ title }: { title: string }) {
             <SheetTitle className="text-[#f2f6fb]">Navigation</SheetTitle>
           </SheetHeader>
           <nav className="flex flex-col gap-1 px-3 pb-4">
-            {ADMIN_NAV_ITEMS.map((item) => {
+            {items.map((item) => {
               const active = pathname === item.href;
               return (
                 <SheetClose asChild key={item.href}>
@@ -178,7 +175,7 @@ export function AdminTopBar({ title }: { title: string }) {
           aria-hidden="true"
           className="grid size-10 place-items-center rounded-full bg-[#111c2e] text-xs font-bold text-[#f2f6fb]"
         >
-          {initials ?? "…"}
+          {initials}
         </div>
         <button
           type="button"

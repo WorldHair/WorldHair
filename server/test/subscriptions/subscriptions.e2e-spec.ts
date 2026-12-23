@@ -157,5 +157,40 @@ describe('subscriptions (e2e)', () => {
         .expect(400);
       await request(server).get('/admin/settings').set('Authorization', `Bearer ${coiffeurToken}`).expect(403);
     });
+
+    // Last on purpose: it changes the fake Stripe's prices for the rest of this file.
+    it('changes the prices and the grid, and the website sells the four periods at once', async () => {
+      const pricing = { monthly: { solo: 15, team: 49.99 }, discounts: { quarterly: 10, semiannual: 20, yearly: 30 } };
+
+      await request(server)
+        .put('/admin/subscriptions/pricing')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ ...pricing, discounts: { ...pricing.discounts, yearly: 100 } })
+        .expect(400);
+      await request(server)
+        .put('/admin/subscriptions/pricing')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send(pricing)
+        .expect(200)
+        .expect((res) => expect(res.body).toMatchObject(pricing));
+
+      await request(server)
+        .get('/subscriptions/prices')
+        .set('Authorization', `Bearer ${coiffeurToken}`)
+        .expect(200)
+        .expect((res) =>
+          expect(res.body.filter((price: { tier: string }) => price.tier === 'solo').map((price: { plan: string; amount: number }) => [price.plan, price.amount])).toEqual([
+            ['monthly', 15],
+            ['quarterly', 40.5],
+            ['semiannual', 72],
+            ['yearly', 126],
+          ]),
+        );
+      await request(server)
+        .post('/subscriptions/checkout-session')
+        .set('Authorization', `Bearer ${coiffeurToken}`)
+        .send({ tier: 'solo', plan: 'quarterly' })
+        .expect(201);
+    });
   });
 });

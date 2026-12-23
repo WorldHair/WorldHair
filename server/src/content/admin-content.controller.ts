@@ -6,9 +6,9 @@ import { UpdateAppContentDto } from './dto/update-content.dto';
 
 /**
  * "Gestion de contenu / pages" (TODO.md → Back-office admin, issue #5).
- * both admin tiers via `@Roles('admin', 'admin_limited')`, enforced by the global `RolesGuard`.
+ * The main admin only (client request 2026-12-23: the app's texts are his alone), enforced by the global `RolesGuard`.
  */
-@Roles('admin', 'admin_limited')
+@Roles('admin')
 @Controller('admin/content')
 export class AdminContentController {
   constructor(private readonly content: ContentService) {}

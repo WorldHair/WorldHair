@@ -1,17 +1,20 @@
 import { createClient } from "@supabase/supabase-js";
 
 /**
- * Creates the one real admin account the web admin panel signs into
- * (web/src/app/login) — there's no admin signup path anywhere in this
- * product, `profiles.role='admin'` only ever gets set here. Same
+ * Creates the back-office accounts the web admin panel signs into
+ * (web/src/app/login): the main admin — there's no admin signup path
+ * anywhere in this product, `profiles.role='admin'` only ever gets set here
+ * — and one demo account per lower tier (server/src/common/types/role.ts),
+ * to try what an « Admin » and a « Modérateur » see. Same
  * Admin-API-required pattern as seed-demo-accounts.ts (a plain SQL insert
  * into auth.users produces a user with no usable password). Run once per
  * fresh project:
  *
  *   bun run scripts/seed-admin-account.ts
  *
- * Idempotent: re-running just confirms the role, doesn't error on "already
- * registered".
+ * Idempotent: re-running just confirms the roles, doesn't error on "already
+ * registered". Dev passwords: change them, or delete the demo tiers from
+ * Paramètres, before production.
  */
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
@@ -26,8 +29,11 @@ const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
-const ADMIN_EMAIL = "admin@admin.com";
-const ADMIN_PASSWORD = "admin123";
+const ACCOUNTS = [
+  { email: "admin@admin.com", password: "admin123", role: "admin", label: "Admin principal" },
+  { email: "equipe@admin.com", password: "admin123", role: "admin_limited", label: "Admin" },
+  { email: "moderateur@admin.com", password: "admin123", role: "moderator", label: "Modérateur" },
+] as const;
 
 async function findExistingUserId(email: string): Promise<string | null> {
   let page = 1;
@@ -42,29 +48,31 @@ async function findExistingUserId(email: string): Promise<string | null> {
 }
 
 async function main(): Promise<void> {
-  console.log("Seeding admin account...\n");
+  console.log("Seeding back-office accounts...\n");
 
-  let userId = await findExistingUserId(ADMIN_EMAIL);
-  if (userId) {
-    console.log(`  ${ADMIN_EMAIL}: already exists (${userId})`);
-  } else {
-    const { data, error } = await supabase.auth.admin.createUser({
-      email: ADMIN_EMAIL,
-      password: ADMIN_PASSWORD,
-      email_confirm: true,
-    });
-    if (error) throw error;
-    userId = data.user.id;
-    console.log(`  ${ADMIN_EMAIL}: created (${userId})`);
+  for (const account of ACCOUNTS) {
+    let userId = await findExistingUserId(account.email);
+    if (userId) {
+      console.log(`  ${account.email}: already exists (${userId})`);
+    } else {
+      const { data, error } = await supabase.auth.admin.createUser({
+        email: account.email,
+        password: account.password,
+        email_confirm: true,
+      });
+      if (error) throw error;
+      userId = data.user.id;
+      console.log(`  ${account.email}: created (${userId})`);
+    }
+
+    const { error: profileError } = await supabase.from("profiles").update({ role: account.role }).eq("id", userId);
+    if (profileError) throw profileError;
   }
 
-  const { error: profileError } = await supabase
-    .from("profiles")
-    .update({ role: "admin" })
-    .eq("id", userId);
-  if (profileError) throw profileError;
-
-  console.log(`\nDone. Admin login: ${ADMIN_EMAIL} / ${ADMIN_PASSWORD}`);
+  console.log("\nDone. Logins:");
+  for (const account of ACCOUNTS) {
+    console.log(`  ${account.label.padEnd(16)} ${account.email} / ${account.password}`);
+  }
 }
 
 void main();

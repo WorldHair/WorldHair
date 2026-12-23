@@ -4,6 +4,7 @@ import { MailModule } from '../mail/mail.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { SettingsModule } from '../settings/settings.module';
 import { AdminSubscriptionsController } from './admin-subscriptions.controller';
+import { SubscriptionCatalogService } from './subscription-catalog.service';
 import { SubscriptionNotifier } from './subscription-notifier';
 import { SubscriptionRemindersJob } from './subscription-reminders.job';
 import { SubscriptionsController } from './subscriptions.controller';
@@ -13,7 +14,7 @@ import { SubscriptionsService } from './subscriptions.service';
 @Module({
   imports: [CoiffeurModule, MailModule, NotificationsModule, SettingsModule],
   controllers: [SubscriptionsController, AdminSubscriptionsController],
-  providers: [SubscriptionsService, SubscriptionNotifier, SubscriptionRemindersJob],
+  providers: [SubscriptionsService, SubscriptionCatalogService, SubscriptionNotifier, SubscriptionRemindersJob],
   exports: [SubscriptionsService],
 })
 export class SubscriptionsModule {}

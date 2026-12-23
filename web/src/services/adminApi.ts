@@ -1,4 +1,6 @@
 import { apiClient } from "@/lib/apiClient";
+import type { AdminTier } from "@/services/adminAuth";
+import type { PlanId, PlanPrice, SubscriptionTier } from "@/services/proApi";
 
 /** Mirrors server/src/coiffeur/dto/application.dto.ts exactly. */
 export interface CoiffeurApplication {
@@ -299,8 +301,8 @@ export interface AdminSubscriptionSummary {
   firstName: string;
   lastName: string;
   email: string;
-  plan: "monthly" | "yearly";
-  tier: "solo" | "team";
+  plan: PlanId;
+  tier: SubscriptionTier;
   state: "none" | "trialing" | "active" | "ending" | "past_due" | "incomplete" | "expired";
   /** Stripe's own status; `null` for an offered subscription or none at all. */
   stripeStatus: string | null;
@@ -314,6 +316,31 @@ export interface AdminSubscriptionSummary {
 
 export async function listSubscriptions(): Promise<AdminSubscriptionSummary[]> {
   const { data } = await apiClient.get<AdminSubscriptionSummary[]>("/admin/subscriptions");
+  return data;
+}
+
+/** What the main admin sets (server/src/subscriptions/stripe-catalog.ts's SubscriptionPricing). */
+export interface SubscriptionPricing {
+  /** Euros TTC a month, per formula. */
+  monthly: Record<SubscriptionTier, number>;
+  /** Percent off 3, 6 and 12 months paid at once; both formulas share the grid. */
+  discounts: Record<Exclude<PlanId, "monthly">, number>;
+}
+
+/** Mirrors server/src/subscriptions/subscription-catalog.service.ts's AdminPricingView. */
+export interface AdminPricingView extends SubscriptionPricing {
+  /** What Stripe sells right now, per formula and period. */
+  prices: PlanPrice[];
+}
+
+export async function getSubscriptionPricing(): Promise<AdminPricingView> {
+  const { data } = await apiClient.get<AdminPricingView>("/admin/subscriptions/pricing");
+  return data;
+}
+
+/** New prices in Stripe for new subscribers; salons already subscribed keep theirs. */
+export async function updateSubscriptionPricing(pricing: SubscriptionPricing): Promise<AdminPricingView> {
+  const { data } = await apiClient.put<AdminPricingView>("/admin/subscriptions/pricing", pricing);
   return data;
 }
 
@@ -453,17 +480,20 @@ export async function cancelAdminAppointment(
 export interface AdminUser {
   id: string;
   email: string;
-  tier: "admin" | "admin_limited";
+  tier: AdminTier;
   createdAt: string;
 }
+
+/** What the main admin can create: « Admin » or « Modérateur », never a second main admin. */
+export type CreatableAdminTier = Exclude<AdminTier, "admin">;
 
 export async function listAdmins(): Promise<AdminUser[]> {
   const { data } = await apiClient.get<AdminUser[]>("/admin/admins");
   return data;
 }
 
-export async function createAdmin(email: string, password: string): Promise<AdminUser> {
-  const { data } = await apiClient.post<AdminUser>("/admin/admins", { email, password });
+export async function createAdmin(email: string, password: string, tier: CreatableAdminTier): Promise<AdminUser> {
+  const { data } = await apiClient.post<AdminUser>("/admin/admins", { email, password, tier });
   return data;
 }
 

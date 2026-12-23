@@ -176,7 +176,16 @@ export interface PayoutStatus {
   canOpenDashboard: boolean;
 }
 
-export type PlanId = "monthly" | "yearly";
+/** The billing period, prepaid: 1, 3, 6 or 12 months (server/src/subscriptions/stripe-catalog.ts). */
+export type PlanId = "monthly" | "quarterly" | "semiannual" | "yearly";
+
+/** « Formule Solo · Trimestrielle »: the period as the account tab names it. */
+export const PLAN_LABELS: Record<PlanId, string> = {
+  monthly: "Mensuelle",
+  quarterly: "Trimestrielle",
+  semiannual: "Semestrielle",
+  yearly: "Annuelle",
+};
 
 /** « Solo » (the owner alone) or « Équipe » (five people in all, owner included) — sold on the website only. */
 export type SubscriptionTier = "solo" | "team";

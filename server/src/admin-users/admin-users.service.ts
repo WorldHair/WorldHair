@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, InternalServerErrorException } from '@nestjs/common';
 import { SupabaseService } from '../database/supabase.service';
-import { AdminTier, AdminUserDto } from './dto/admin-user.dto';
+import { BACK_OFFICE_ROLES, Role } from '../common/types/role';
+import { AdminTier, AdminUserDto, CreatableAdminTier } from './dto/admin-user.dto';
 
 interface ProfileRow {
   id: string;
@@ -9,12 +10,10 @@ interface ProfileRow {
 }
 
 /**
- * "Gestion des admins" (web `/admin/parametres`): letting a full admin
- * create and remove other admin accounts. `admin_limited` has every other
- * admin capability (see `common/types/role.ts`) — only this module, gated
- * `@Roles('admin')` alone (no `admin_limited`), is exclusive to the top tier.
- * create() always mints `admin_limited` — never a second full admin. remove()
- * can delete any admin account, of either tier, except the caller's own.
+ * "Gestion des admins" (web `/admin/parametres`): the main admin creates and
+ * removes the other back-office accounts (tiers in `common/types/role.ts`).
+ * create() mints an « Admin » or a « Modérateur », never a second main
+ * admin. remove() deletes any back-office account except the caller's own.
  */
 @Injectable()
 export class AdminUsersService {
@@ -24,7 +23,7 @@ export class AdminUsersService {
     const { data, error } = await this.supabase.client
       .from('profiles')
       .select('id, role, created_at')
-      .in('role', ['admin', 'admin_limited'])
+      .in('role', [...BACK_OFFICE_ROLES])
       .order('created_at', { ascending: false });
     if (error) {
       throw new InternalServerErrorException(error.message);
@@ -41,8 +40,8 @@ export class AdminUsersService {
     }));
   }
 
-  /** Always creates an `admin_limited` account — never a second full admin, regardless of what's passed in. */
-  async create(email: string, password: string): Promise<AdminUserDto> {
+  /** An « Admin » (`admin_limited`) or a « Modérateur » — never a second main admin. */
+  async create(email: string, password: string, tier: CreatableAdminTier = 'admin_limited'): Promise<AdminUserDto> {
     const { data, error } = await this.supabase.client.auth.admin.createUser({
       email,
       password,
@@ -54,7 +53,7 @@ export class AdminUsersService {
 
     const { data: profile, error: profileError } = await this.supabase.client
       .from('profiles')
-      .update({ role: 'admin_limited' })
+      .update({ role: tier })
       .eq('id', data.user.id)
       .select('id, role, created_at')
       .maybeSingle();
@@ -66,12 +65,12 @@ export class AdminUsersService {
     return {
       id: data.user.id,
       email,
-      tier: 'admin_limited',
+      tier,
       createdAt: row?.created_at ?? new Date().toISOString(),
     };
   }
 
-  /** A super admin can remove any admin account (either tier) except their own. */
+  /** The main admin can remove any back-office account except their own. */
   async remove(id: string, currentUserId: string): Promise<void> {
     if (id === currentUserId) {
       throw new BadRequestException('Vous ne pouvez pas supprimer votre propre compte.');
@@ -86,7 +85,7 @@ export class AdminUsersService {
       throw new InternalServerErrorException(profileError.message);
     }
     const row = profile as ProfileRow | null;
-    if (!row || (row.role !== 'admin' && row.role !== 'admin_limited')) {
+    if (!row || !BACK_OFFICE_ROLES.includes(row.role as Role)) {
       throw new BadRequestException("Ce compte n'est pas un administrateur.");
     }
 

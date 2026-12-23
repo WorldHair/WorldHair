@@ -1,5 +1,6 @@
 "use client";
 
+import { useAdminSession } from "@/components/admin/AdminAuthGuard";
 import { AdminTopBar } from "@/components/admin/AdminTopBar";
 import { cn } from "@/lib/utils";
 import {
@@ -50,6 +51,7 @@ const DOCUMENT_LABELS: Record<keyof DocumentUrls, string> = {
 };
 
 export default function AdminAccountProfilePage() {
+  const canDelete = useAdminSession().tier === "admin";
   const { id } = useParams<{ id: string }>();
 
   const [account, setAccount] = useState<AdminAccount | null>(null);
@@ -207,15 +209,17 @@ export default function AdminAccountProfilePage() {
                     Bannir
                   </button>
                 )}
-                {/* A deletion requested by e-mail (TODO.md Phase 8): the same as the app's own button. */}
-                <button
-                  type="button"
-                  disabled={actioning}
-                  onClick={() => void handleDelete()}
-                  className="rounded-full border border-[#ff7a70]/40 px-4 py-2 text-xs text-[#ff7a70] transition-colors hover:bg-[#ff7a70]/10 disabled:opacity-50"
-                >
-                  Supprimer le compte
-                </button>
+                {/* A deletion requested by e-mail (TODO.md Phase 8): the same as the app's own button. The main admin's alone. */}
+                {canDelete && (
+                  <button
+                    type="button"
+                    disabled={actioning}
+                    onClick={() => void handleDelete()}
+                    className="rounded-full border border-[#ff7a70]/40 px-4 py-2 text-xs text-[#ff7a70] transition-colors hover:bg-[#ff7a70]/10 disabled:opacity-50"
+                  >
+                    Supprimer le compte
+                  </button>
+                )}
               </div>
               {deleteError && <p className="text-sm text-[#ff7a70]">{deleteError}</p>}
 

@@ -15,6 +15,7 @@ import { PayoutAccountsService } from '../payments/payout-accounts.service';
 import { SalonService } from '../salon/salon.service';
 import { PlatformSettingsService } from '../settings/platform-settings.service';
 import { StripeService } from '../stripe/stripe.service';
+import { SubscriptionCatalogService } from '../subscriptions/subscription-catalog.service';
 import { SubscriptionNotifier } from '../subscriptions/subscription-notifier';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { FakeStripe } from '../../test/utils/fakes/fake-stripe';
@@ -75,6 +76,7 @@ describe('AccountDeletionService', () => {
       supabase as unknown as SupabaseService,
       applications,
       stripeService,
+      new SubscriptionCatalogService(stripeService, config),
       settings,
       new SubscriptionNotifier(supabase as unknown as SupabaseService, notifications, new MailService(config)),
       config,

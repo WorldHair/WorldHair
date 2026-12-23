@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { BACK_OFFICE_ROLES, Role } from '../common/types/role';
 import { allPages } from '../common/utils/pages';
 import { SupabaseService } from '../database/supabase.service';
 import { AccountRole, AccountStatus, AdminAccountDto } from './dto/admin-account.dto';
@@ -82,7 +83,7 @@ export class AdminAccountsService {
     if (!existing) {
       throw new NotFoundException('Account not found.');
     }
-    if (['admin', 'admin_limited'].includes((existing as ProfileRow).role)) {
+    if (BACK_OFFICE_ROLES.includes((existing as ProfileRow).role as Role)) {
       throw new ForbiddenException('Admin accounts cannot be moderated through this endpoint.');
     }
 

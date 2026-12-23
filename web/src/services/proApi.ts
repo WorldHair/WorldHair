@@ -10,8 +10,8 @@ export type SubscriptionState =
   | "incomplete"
   | "expired";
 
-/** The billing period; the tier (formula) is separate. */
-export type PlanId = "monthly" | "yearly";
+/** The billing period, prepaid: 1, 3, 6 or 12 months. The tier (formula) is separate. */
+export type PlanId = "monthly" | "quarterly" | "semiannual" | "yearly";
 
 /** The two formulas: « Solo » (the owner alone) and « Équipe » (up to 5 people, owner included). */
 export type SubscriptionTier = "solo" | "team";
@@ -44,7 +44,7 @@ export interface MySubscription {
 export interface PlanPrice {
   tier: SubscriptionTier;
   plan: PlanId;
-  /** Euros, TTC; for a yearly plan, the price of the whole year. */
+  /** Euros, TTC: the whole period's price (3 months, a year…). */
   amount: number;
   currency: string;
 }

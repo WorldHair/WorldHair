@@ -6,9 +6,9 @@ import { UpdateAdSlotDto } from './dto/update-ad-slot.dto';
 
 /**
  * "Gestion des zones publicitaires" (TODO.md → Back-office admin, issue #5).
- * both admin tiers via `@Roles('admin', 'admin_limited')`, enforced by the global `RolesGuard`.
+ * The main admin only (client request 2026-12-23: ads are his alone), enforced by the global `RolesGuard`.
  */
-@Roles('admin', 'admin_limited')
+@Roles('admin')
 @Controller('admin/ad-slots')
 export class AdminAdSlotsController {
   constructor(private readonly adSlots: AdSlotsService) {}

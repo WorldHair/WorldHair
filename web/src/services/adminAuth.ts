@@ -2,19 +2,29 @@ import { supabase } from "@/lib/supabase";
 
 export class AdminAuthError extends Error {}
 
-export type AdminTier = "admin" | "admin_limited";
+/**
+ * The back-office tiers (server/src/common/types/role.ts): "admin" the main
+ * admin, everything; "admin_limited" (« Admin ») the day-to-day pages;
+ * "moderator" (« Modérateur ») reviews only.
+ */
+export type AdminTier = "admin" | "admin_limited" | "moderator";
+
+const ADMIN_TIERS: readonly string[] = ["admin", "admin_limited", "moderator"];
+
+function isAdminTier(role: unknown): role is AdminTier {
+  return typeof role === "string" && ADMIN_TIERS.includes(role);
+}
 
 export interface AdminSession {
   userId: string;
   email: string;
   firstName: string;
   lastName: string;
-  /** "admin" is the full/super tier; "admin_limited" has every admin capability except creating more admins. */
   tier: AdminTier;
 }
 
-/** `profiles.role !== 'admin' | 'admin_limited'` is checked here, client-side
- * — the real gate is still server-side (`@Roles('admin', 'admin_limited')`,
+/** The back-office role is checked here, client-side — the real gate is
+ * still server-side (each admin controller's `@Roles(...)`,
  * server/src/common/guards/roles.guard.ts); this only decides whether the
  * web UI shows the page. */
 async function requireAdminRole(
@@ -27,7 +37,7 @@ async function requireAdminRole(
     .maybeSingle();
 
   if (error) throw new AdminAuthError(error.message);
-  if (profile?.role !== "admin" && profile?.role !== "admin_limited") {
+  if (!isAdminTier(profile?.role)) {
     await supabase.auth.signOut();
     throw new AdminAuthError("Ce compte n'a pas les droits administrateur.");
   }
@@ -53,7 +63,7 @@ export async function signInToSite(email: string, password: string): Promise<"ad
     .eq("id", data.user.id)
     .maybeSingle();
   if (profileError) throw new AdminAuthError(profileError.message);
-  if (profile?.role === "admin" || profile?.role === "admin_limited") return "admin";
+  if (isAdminTier(profile?.role)) return "admin";
   if (profile?.role === "coiffeur") return "coiffeur";
 
   await supabase.auth.signOut();

@@ -97,12 +97,37 @@ export const TIER_INFO: Record<SubscriptionTier, { name: string; tagline: string
 /** The order the formulas are offered in. */
 export const TIERS: readonly SubscriptionTier[] = ["solo", "team"];
 
-/** The Mensuel / Annuel toggle. */
-export const PLAN_NAMES: Record<PlanId, string> = { monthly: "Mensuel", yearly: "Annuel" };
+/** The billing periods, prepaid, in the order they are offered (server/src/subscriptions/stripe-catalog.ts). */
+export const PLAN_IDS: readonly PlanId[] = ["monthly", "quarterly", "semiannual", "yearly"];
+
+export const PLAN_MONTHS: Record<PlanId, number> = { monthly: 1, quarterly: 3, semiannual: 6, yearly: 12 };
+
+/** The period toggle. */
+export const PLAN_NAMES: Record<PlanId, string> = { monthly: "Mensuel", quarterly: "3 mois", semiannual: "6 mois", yearly: "Annuel" };
+
+/** « Équipe · trimestrielle »: the period as an adjective of the formula. */
+const PLAN_ADJECTIVES: Record<PlanId, string> = {
+  monthly: "mensuelle",
+  quarterly: "trimestrielle",
+  semiannual: "semestrielle",
+  yearly: "annuelle",
+};
+
+/** How often a period is charged: « 80,97 € tous les 3 mois ». */
+const PLAN_BILLING: Record<PlanId, string> = {
+  monthly: "par mois",
+  quarterly: "tous les 3 mois",
+  semiannual: "tous les 6 mois",
+  yearly: "par an",
+};
+
+function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
 /** « Équipe · annuelle » — a formula and its billing period on one line (admin list); an offered one has no billing period. */
 export function formulaLabel(tier: SubscriptionTier, plan: PlanId, offered = false): string {
-  const period = offered ? "offerte" : plan === "yearly" ? "annuelle" : "mensuelle";
+  const period = offered ? "offerte" : PLAN_ADJECTIVES[plan];
   return `${TIER_INFO[tier].name} · ${period}`;
 }
 
@@ -111,7 +136,7 @@ export function describeFormula(subscription: MySubscription): string | null {
   if (subscription.state === "none") return null;
   const parts = [`Formule ${TIER_INFO[subscription.tier].name}`];
   // An offered subscription isn't billed, so it has no billing period to speak of.
-  if (!subscription.offered) parts.push(subscription.plan === "yearly" ? "Annuelle" : "Mensuelle");
+  if (!subscription.offered) parts.push(capitalized(PLAN_ADJECTIVES[subscription.plan]));
   parts.push(subscription.teamLimit > 1 ? `jusqu'à ${subscription.teamLimit} personnes` : "vous seul·e");
   return parts.join(" · ");
 }
@@ -139,14 +164,14 @@ export interface PriceDisplay {
   billing: string | null;
 }
 
-/** A yearly price is shown per month, with what is actually billed once a year. */
+/** A longer period is shown per month, with what is actually billed at once. */
 export function describePrice(price: PlanPrice): PriceDisplay {
   if (price.plan === "monthly") return { perMonth: formatEuros(price.amount, price.currency), billing: null };
-  // Whole cents: the yearly price needn't divide evenly by twelve.
-  const perMonth = Math.round((price.amount * 100) / 12) / 100;
+  // Whole cents: the period's price needn't divide evenly by its months.
+  const perMonth = Math.round((price.amount * 100) / PLAN_MONTHS[price.plan]) / 100;
   return {
     perMonth: formatEuros(perMonth, price.currency),
-    billing: `facturé ${formatEuros(price.amount, price.currency)} par an`,
+    billing: `facturé ${formatEuros(price.amount, price.currency)} ${PLAN_BILLING[price.plan]}`,
   };
 }
 
@@ -154,25 +179,39 @@ export function describePrice(price: PlanPrice): PriceDisplay {
 export function trialSentence(trialDays: number, price: PlanPrice): string {
   if (trialDays <= 0) return "";
   const days = trialDays === 1 ? "1 jour" : `${trialDays} jours`;
-  const period = price.plan === "yearly" ? "par an" : "par mois";
-  return `${days} d'essai gratuit, puis ${formatEuros(price.amount, price.currency)} ${period}.`;
+  return `${days} d'essai gratuit, puis ${formatEuros(price.amount, price.currency)} ${PLAN_BILLING[price.plan]}.`;
 }
 
-/** "2 mois offerts": what the yearly plan saves against twelve monthly payments, in whole months. */
-export function yearlySaving(monthly: number, yearly: number): string | null {
-  // Whole cents: (29,99 × 12 − 269,91) / 29,99 comes to 2,9999… in floating point, though it is exactly three.
+/**
+ * What a whole period costs, in euros, as the server prices it in Stripe
+ * (server/src/subscriptions/stripe-catalog.ts's planAmountCents): the
+ * monthly price × the months, less the discount, in whole cents.
+ */
+export function periodAmount(monthly: number, months: number, discountPercent: number): number {
   const monthlyCents = Math.round(monthly * 100);
-  const savedCents = monthlyCents * 12 - Math.round(yearly * 100);
-  const months = Math.floor(savedCents / monthlyCents);
-  if (months < 1) return null;
-  return months > 1 ? `${months} mois offerts` : "1 mois offert";
+  const discountBasisPoints = Math.round(discountPercent * 100);
+  return Math.round((monthlyCents * months * (10_000 - discountBasisPoints)) / 10_000) / 100;
 }
 
-/** The saving of one tier's yearly plan, from the prices the API lists — each tier has its own. */
-export function tierSaving(prices: readonly PlanPrice[] | null, tier: SubscriptionTier): string | null {
+/** "−10 %": what a period saves against paying its months one by one, in whole percent. */
+export function periodSaving(monthly: number, months: number, amount: number): string | null {
+  // Whole cents: 29,99 × 3 in floating point isn't 89,97.
+  const fullCents = Math.round(monthly * 100) * months;
+  const percent = Math.round(((fullCents - Math.round(amount * 100)) / fullCents) * 100);
+  return percent >= 1 ? `−${percent} %` : null;
+}
+
+/** The saving of one tier on one period, from the prices the API lists — each tier has its own. */
+export function planSaving(prices: readonly PlanPrice[] | null, tier: SubscriptionTier, plan: PlanId): string | null {
+  if (plan === "monthly") return null;
   const monthly = priceFor(prices, tier, "monthly");
-  const yearly = priceFor(prices, tier, "yearly");
-  return monthly && yearly ? yearlySaving(monthly.amount, yearly.amount) : null;
+  const period = priceFor(prices, tier, plan);
+  return monthly && period ? periodSaving(monthly.amount, PLAN_MONTHS[plan], period.amount) : null;
+}
+
+/** The periods every formula can be bought for: one Stripe doesn't sell yet is left out. */
+export function availablePlans(prices: readonly PlanPrice[] | null): PlanId[] {
+  return PLAN_IDS.filter((plan) => TIERS.every((tier) => priceFor(prices, tier, plan)));
 }
 
 /**

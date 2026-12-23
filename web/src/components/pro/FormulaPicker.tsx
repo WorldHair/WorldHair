@@ -2,18 +2,20 @@
 
 import { Button } from "@/components/ui/Button";
 import {
+  availablePlans,
   describePrice,
   PLAN_NAMES,
+  planSaving,
   priceFor,
   TIER_INFO,
   TIERS,
-  tierSaving,
   trialSentence,
 } from "@/lib/subscription";
 import { cn } from "@/lib/utils";
 import type { PlanId, PlanPrice, SubscriptionTier } from "@/services/proApi";
 
-const PLAN_IDS: readonly PlanId[] = ["monthly", "yearly"];
+/** Literal classes, so Tailwind sees them: as many columns as periods on sale. */
+const TOGGLE_COLUMNS: Record<number, string> = { 1: "sm:grid-cols-1", 2: "sm:grid-cols-2", 3: "sm:grid-cols-3", 4: "sm:grid-cols-4" };
 
 interface FormulaPickerProps {
   prices: PlanPrice[];
@@ -28,9 +30,10 @@ interface FormulaPickerProps {
 }
 
 /**
- * The two formulas (Solo, Équipe) side by side, with one shared Mensuel /
- * Annuel toggle above them: the billing period is a choice about money, the
- * formula one about the salon, and each card has its own way to pay.
+ * The two formulas (Solo, Équipe) side by side, with one shared period
+ * toggle above them (1, 3, 6 or 12 months, each with the admin's discount):
+ * the billing period is a choice about money, the formula one about the
+ * salon, and each card has its own way to pay.
  */
 export function FormulaPicker({
   prices,
@@ -41,13 +44,19 @@ export function FormulaPicker({
   redirecting,
   onChoose,
 }: FormulaPickerProps) {
+  const plans = availablePlans(prices);
   return (
     <div className="flex flex-col gap-3">
       {/* Native radios: arrow keys and focus behave as the browser's own radio group. */}
       <fieldset className="min-w-0">
         <legend className="sr-only">Période de facturation</legend>
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#111c2e] p-1 sm:w-fit sm:min-w-64">
-          {PLAN_IDS.map((id) => {
+        <div
+          className={cn(
+            "grid grid-cols-2 gap-1 rounded-xl bg-[#111c2e] p-1 sm:w-fit sm:min-w-64",
+            TOGGLE_COLUMNS[plans.length],
+          )}
+        >
+          {plans.map((id) => {
             const selected = id === plan;
             return (
               <label
@@ -77,7 +86,7 @@ export function FormulaPicker({
         {TIERS.map((tier) => {
           const price = priceFor(prices, tier, plan);
           const display = price ? describePrice(price) : null;
-          const saving = plan === "yearly" ? tierSaving(prices, tier) : null;
+          const saving = planSaving(prices, tier, plan);
           const trial = price ? trialSentence(trialDays, price) : "";
           const current = tier === currentTier;
           const headingId = `formula-${tier}`;

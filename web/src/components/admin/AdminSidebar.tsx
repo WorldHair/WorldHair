@@ -1,6 +1,7 @@
 "use client";
 
-import { ADMIN_NAV_ITEMS } from "@/components/admin/adminNav";
+import { useAdminSession } from "@/components/admin/AdminAuthGuard";
+import { homeFor, navItemsFor } from "@/components/admin/adminNav";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import Link from "next/link";
@@ -13,6 +14,7 @@ import { usePathname } from "next/navigation";
  */
 export function AdminSidebar() {
   const pathname = usePathname();
+  const { tier } = useAdminSession();
 
   // sticky + h-screen + self-start: the rail is tied to the viewport, not to
   // the page's height — a long list page must not stretch it (and drag the
@@ -23,7 +25,7 @@ export function AdminSidebar() {
           h-11 row (the height its search input gives that row) — so the logo
           and the page title share a vertical centre. */}
       <div className="flex justify-center pt-7 pb-2">
-        <Link href="/admin" aria-label="Tableau de bord" className="flex h-11 items-center">
+        <Link href={homeFor(tier)} aria-label="Accueil" className="flex h-11 items-center">
           <Image src="/Logo.png" alt="" width={44} height={44} />
         </Link>
       </div>
@@ -34,7 +36,7 @@ export function AdminSidebar() {
           ~440px: on a short viewport (a laptop with devtools open, a phone
           in landscape) the ends would otherwise sit off-screen unreachable. */}
       <nav className="absolute top-1/2 flex max-h-screen -translate-y-1/2 flex-col items-center gap-3 overflow-y-auto py-4">
-        {ADMIN_NAV_ITEMS.map((item) => {
+        {navItemsFor(tier).map((item) => {
           const active = pathname === item.href;
           return (
             <Link
