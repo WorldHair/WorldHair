@@ -1,0 +1,28 @@
+# WORLD HAIR
+
+> WORLD HAIR est une application qui relie les clients et les professionnels du cheveu : salons de coiffure, barbers, locticiens, tresseuses et coiffeurs indépendants.
+
+## Pour les clients
+
+L'accès client est gratuit.
+
+- Trouver des professionnels autour de soi par géolocalisation
+- Rechercher par prestation, par exemple tresses, locks, coupe ou barbe
+- Rechercher par prix minimum de prestation
+- Visiter les profils des professionnels et leurs prestations
+- Choisir une prestation, un horaire, et réserver en ligne
+- Annuler une réservation
+- Payer en ligne, ou payer directement sur place selon le professionnel
+
+## Pour les professionnels
+
+- Abonnement Solo : 29 euros
+- Abonnement Groupe : 49 euros pour 5 professionnels
+- Publier ses prestations, ses horaires et ses tarifs
+- Recevoir des réservations en ligne
+- Accepter ou refuser une réservation
+- Se faire payer en ligne, ou sur place
+
+## Résumé
+
+WORLD HAIR aide les clients à trouver et réserver un professionnel du cheveu près de chez eux, et aide les professionnels à recevoir des clients et gérer leurs réservations.
