@@ -99,9 +99,39 @@ export const metadata: Metadata = {
   // it Next falls back to localhost even in production. Set
   // NEXT_PUBLIC_SITE_URL once this is actually deployed somewhere.
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
-  title: "WorldHair",
+    title: {
+    default: "WORLD HAIR | Tresses, locks et coiffure professionnelle",
+    template: "%s | WORLD HAIR",
+  },
   description:
-    "WorldHair met en relation particuliers et coiffeurs professionnels : trouvez, réservez et recevez votre prestation en toute confiance.",
+    "WORLD HAIR met en relation clients et coiffeurs professionnels : tresses, locks, coupes, soins et coiffure a domicile. Trouvez, reservez et recevez votre prestation en toute confiance.",
+  keywords: [
+    "WORLD HAIR",
+    "tresses",
+    "locks",
+    "coiffeur",
+    "coiffure a domicile",
+    "salon de coiffure",
+    "reservation coiffeur",
+  ],
+  openGraph: {
+    title: "WORLD HAIR | Tresses, locks et coiffure professionnelle",
+    description:
+      "Trouvez et reservez un coiffeur professionnel en toute confiance : tresses, locks, coupes et soins.",
+    siteName: "WORLD HAIR",
+    locale: "fr_FR",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "WORLD HAIR | Tresses, locks et coiffure professionnelle",
+    description:
+      "Trouvez et reservez un coiffeur professionnel en toute confiance.",
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
